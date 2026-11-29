@@ -1,0 +1,541 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>PS99 market watch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #eef3f8;
+    --panel: #ffffff;
+    --ink: #16213a;
+    --muted: #5b677f;
+    --line: #d8e0ec;
+    --hover: #f4f7fb;
+    --up: #0c8f6a;
+    --down: #cf3f4b;
+    --gold: #a86a00;
+    --violet: #5b45e0;
+    --focus: #5b45e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1424;
+      --panel: #161e33;
+      --ink: #e7ecf7;
+      --muted: #93a0bb;
+      --line: #26304a;
+      --hover: #1b2540;
+      --up: #3dd6a5;
+      --down: #ff7580;
+      --gold: #f2b84b;
+      --violet: #a396ff;
+      --focus: #a396ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.45 "Instrument Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 16px 48px; }
+  h1 {
+    font: 800 clamp(30px, 6vw, 46px)/1.02 "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+    letter-spacing: -0.02em;
+    margin: 0 0 6px;
+  }
+  .status { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; color: var(--muted); margin: 0 0 22px; }
+  .status .stale { color: var(--down); font-weight: 600; }
+
+  .controls { display: grid; gap: 12px; margin-bottom: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  .field { display: grid; gap: 4px; }
+  .field > span { font-size: 12.5px; color: var(--muted); }
+  input, select, button { font: inherit; color: inherit; }
+  input[type="search"], input[type="number"], select {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    min-height: 38px;
+  }
+  input[type="search"] { width: min(260px, 100%); }
+  input[type="number"] { width: 108px; }
+  :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .seg button { border: 0; background: transparent; padding: 8px 14px; min-height: 38px; cursor: pointer; color: var(--muted); }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); font-weight: 600; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    border: 1px solid var(--line); background: var(--panel); border-radius: 999px;
+    padding: 6px 12px; cursor: pointer; color: var(--muted); min-height: 34px;
+  }
+  .chip[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 1px var(--ink); }
+
+  .meta { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 13.5px; margin: 6px 2px 8px; }
+
+  .tablewrap { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; min-width: 820px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  th { font-weight: 600; font-size: 13px; color: var(--muted); background: var(--panel); position: sticky; top: 0; }
+  th button { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+  th button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  th[aria-sort="descending"] button::after { content: "\2193"; }
+  th[aria-sort="ascending"] button::after { content: "\2191"; }
+  th[aria-sort] { color: var(--ink); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  th.num { text-align: right; }
+  .up { color: var(--up); font-weight: 600; }
+  .down { color: var(--down); font-weight: 600; }
+  .risky { color: var(--gold); font-weight: 600; }
+  tr.item:hover td { background: var(--hover); }
+  tr.is-open td { background: var(--hover); border-bottom-color: transparent; }
+
+  td.name-cell { position: sticky; left: 0; background: var(--panel); z-index: 1; max-width: 280px; }
+  tr.item:hover td.name-cell, tr.is-open td.name-cell { background: var(--hover); }
+  button.name { all: unset; cursor: pointer; display: grid; gap: 1px; max-width: 100%; }
+  button.name:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 4px; }
+  .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+  .cat { font-size: 12px; color: var(--muted); }
+
+  .badge {
+    display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 600;
+    color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent);
+  }
+  .none { color: var(--muted); }
+
+  svg.spark { display: block; width: 92px; height: 28px; }
+  tr.detail td { padding: 4px 16px 18px; background: var(--hover); }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; white-space: normal;
+    position: sticky; left: 16px; width: calc(100vw - 66px); max-width: 1060px; }
+  .charts h3 { margin: 6px 0 2px; font: 600 14px "Instrument Sans", system-ui, sans-serif; }
+  svg.big { width: 100%; height: auto; display: block; }
+  svg.big text { fill: var(--muted); font: 11px "Instrument Sans", system-ui, sans-serif; }
+  .muted { color: var(--muted); }
+  .stats { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--muted); font-size: 13px; margin: 0 0 6px; }
+  .stats b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .plotbox { position: relative; touch-action: pan-y; cursor: crosshair; }
+  .tip {
+    position: absolute; top: 2px; left: 0; display: none; pointer-events: none; z-index: 2;
+    background: var(--ink); color: var(--bg); padding: 5px 9px; border-radius: 6px; white-space: nowrap;
+    font-size: 13px; line-height: 1.3;
+  }
+  .tip b { display: block; font-variant-numeric: tabular-nums; }
+  .tip span { font-size: 12px; opacity: .8; }
+  .axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .more { display: block; margin: 14px auto 0; padding: 9px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; }
+
+  .more[hidden] { display: none; }
+
+  details.legend { margin-top: 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; }
+  details.legend summary { cursor: pointer; font-weight: 600; }
+  details.legend dl { margin: 12px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; }
+  details.legend dt { margin: 0; }
+  details.legend dd { margin: 0; color: var(--muted); }
+  details.legend p { color: var(--muted); margin: 12px 0 0; max-width: 70ch; }
+
+  .empty { padding: 36px 20px; text-align: center; color: var(--muted); }
+  .empty strong { display: block; color: var(--ink); margin-bottom: 6px; font-size: 17px; }
+  footer { margin-top: 26px; color: var(--muted); font-size: 13px; }
+
+  @media (max-width: 560px) {
+    .wrap { padding-top: 20px; }
+    .field.grow, input[type="search"] { width: 100%; }
+    .meta { flex-direction: column; gap: 2px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .seg button, .chip { transition: background-color .12s, color .12s; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PS99 market watch</h1>
+  <p class="status" id="status" aria-live="polite">Loading data...</p>
+
+  <div class="controls">
+    <div class="row">
+      <div class="field">
+        <span id="win-label">Compare over</span>
+        <div class="seg" id="win" role="group" aria-labelledby="win-label">
+          <button type="button" data-win="24" aria-pressed="true">24 hours</button>
+          <button type="button" data-win="72" aria-pressed="false">3 days</button>
+          <button type="button" data-win="168" aria-pressed="false">7 days</button>
+        </div>
+      </div>
+      <label class="field grow"><span>Search</span><input type="search" id="q" placeholder="Huge Cat, Rainbow..." autocomplete="off"></label>
+      <label class="field"><span>Category</span><select id="cat"><option value="all">All</option></select></label>
+      <label class="field"><span>Minimum RAP</span><input type="number" id="minrap" min="0" step="1000" inputmode="numeric"></label>
+      <label class="field"><span>Signal at (%)</span><input type="number" id="thr" min="1" max="100" step="1" inputmode="numeric"></label>
+      <label class="field"><span>Sort by</span>
+        <select id="sort">
+          <option value="score">Momentum</option>
+          <option value="rc">RAP change</option>
+          <option value="ec">Exists change</option>
+          <option value="rap">RAP</option>
+          <option value="vol">Swing</option>
+          <option value="name">Name</option>
+        </select>
+      </label>
+    </div>
+    <div class="chips" id="sigs" role="group" aria-label="Filter by signal">
+      <button type="button" class="chip" data-sig="all" aria-pressed="true">All</button>
+      <button type="button" class="chip" data-sig="SCARCITY" aria-pressed="false">Scarcity</button>
+      <button type="button" class="chip" data-sig="STRONG DEMAND" aria-pressed="false">Strong demand</button>
+      <button type="button" class="chip" data-sig="OVERSUPPLY" aria-pressed="false">Oversupply</button>
+      <button type="button" class="chip" data-sig="COOLING" aria-pressed="false">Cooling</button>
+    </div>
+  </div>
+
+  <div class="meta"><span id="count"></span><span id="note"></span></div>
+
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col" data-col="name"><button type="button">Item</button></th>
+          <th scope="col" class="num" data-col="rap"><button type="button">RAP</button></th>
+          <th scope="col" class="num" data-col="rc"><button type="button">RAP change</button></th>
+          <th scope="col" class="num">Exists</th>
+          <th scope="col" class="num" data-col="ec"><button type="button">Exists change</button></th>
+          <th scope="col" class="num" data-col="vol"><button type="button">Swing</button></th>
+          <th scope="col">Trend</th>
+          <th scope="col">Signal</th>
+        </tr>
+      </thead>
+      <tbody id="body"></tbody>
+    </table>
+  </div>
+  <button type="button" class="more" id="more" hidden>Show more</button>
+
+  <details class="legend">
+    <summary>How to read this</summary>
+    <dl>
+      <dt><span class="badge" style="--c: var(--gold)">Scarcity</span></dt><dd>RAP is up and the number of items that exist is flat or shrinking.</dd>
+      <dt><span class="badge" style="--c: var(--violet)">Strong demand</span></dt><dd>RAP is up even though more of the item is being made.</dd>
+      <dt><span class="badge" style="--c: var(--down)">Oversupply</span></dt><dd>RAP is down while more of the item is being made.</dd>
+      <dt><span class="badge" style="--c: var(--muted)">Cooling</span></dt><dd>RAP is down and the supply isn't growing.</dd>
+      <dt>Swing</dt><dd>How much RAP typically jumps between snapshots. Gold means 10% or more, which is a sign of an unstable or manipulated price.</dd>
+      <dt>Momentum</dt><dd>RAP change minus half of the exists change. It's a rough ranking, not a score you can trust on its own.</dd>
+    </dl>
+    <p>Signals describe what already happened. They don't predict what happens next. RAP only refreshes about every 4 hours, and a window needs enough saved snapshots before it shows numbers.</p>
+  </details>
+
+  <footer>Data from the Big Games public API. Fan-made and not affiliated with Big Games.</footer>
+</div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const state = { win: "24", cat: "all", q: "", minRap: 10000, thr: 5, sig: "all", sort: "score", dir: -1, shown: 100, open: null };
+let DATA = null;
+
+const SIGNALS = {
+  "SCARCITY": { label: "Scarcity", c: "var(--gold)" },
+  "STRONG DEMAND": { label: "Strong demand", c: "var(--violet)" },
+  "OVERSUPPLY": { label: "Oversupply", c: "var(--down)" },
+  "COOLING": { label: "Cooling", c: "var(--muted)" }
+};
+
+try {
+  const saved = JSON.parse(localStorage.getItem("ps99-prefs") || "{}");
+  for (const k of ["win", "cat", "minRap", "thr", "sort", "dir"]) if (saved[k] !== undefined) state[k] = saved[k];
+} catch (e) { /* storage unavailable; defaults are fine */ }
+
+function savePrefs() {
+  try {
+    const { win, cat, minRap, thr, sort, dir } = state;
+    localStorage.setItem("ps99-prefs", JSON.stringify({ win, cat, minRap, thr, sort, dir }));
+  } catch (e) { /* ignore */ }
+}
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function fmtNum(n) {
+  if (n == null) return "\u2013";
+  const a = Math.abs(n);
+  for (const [limit, suffix] of [[1e12, "T"], [1e9, "B"], [1e6, "M"], [1e3, "K"]]) {
+    if (a >= limit) return (n / limit).toFixed(2) + suffix;
+  }
+  return String(Math.round(n));
+}
+function fmtPct(x) {
+  if (x == null) return "\u2013";
+  return (x > 0 ? "+" : "") + (x * 100).toFixed(1) + "%";
+}
+function ago(ts) {
+  const mins = Math.max(0, Math.round((Date.now() / 1000 - ts) / 60));
+  if (mins < 60) return mins + " min ago";
+  const h = Math.floor(mins / 60);
+  if (h < 48) return h + (h === 1 ? " hour ago" : " hours ago");
+  return Math.floor(h / 24) + " days ago";
+}
+function fmtTime(ts) {
+  return new Date(ts * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function classify(rc, ec, thr) {
+  if (rc == null) return "";
+  const supply = ec == null ? 0 : ec;
+  if (rc >= thr) return supply <= 0.01 ? "SCARCITY" : "STRONG DEMAND";
+  if (rc <= -thr) return supply >= thr ? "OVERSUPPLY" : "COOLING";
+  return "";
+}
+
+function buildRows() {
+  const thr = state.thr / 100;
+  const q = state.q.trim().toLowerCase();
+  const out = [];
+  for (const it of DATA.items) {
+    if (it.rap < state.minRap) continue;
+    if (state.cat !== "all" && it.c !== state.cat) continue;
+    if (q && !it.n.toLowerCase().includes(q)) continue;
+    const ch = it.ch[state.win];
+    const rc = ch ? ch[0] : null;
+    const ec = ch ? ch[1] : null;
+    const sig = classify(rc, ec, thr);
+    if (state.sig !== "all" && sig !== state.sig) continue;
+    out.push({ it, rc, ec, sig, score: ((rc || 0) - 0.5 * (ec || 0)) * 100 });
+  }
+  const val = {
+    score: (r) => r.score, rc: (r) => r.rc, ec: (r) => r.ec,
+    rap: (r) => r.it.rap, vol: (r) => r.it.vol, name: (r) => r.it.n.toLowerCase()
+  }[state.sort];
+  out.sort((a, b) => {
+    const x = val(a), y = val(b);
+    if (x == null && y == null) return 0;
+    if (x == null) return 1;   // missing values always sink to the bottom
+    if (y == null) return -1;
+    return (x < y ? -1 : x > y ? 1 : 0) * state.dir;
+  });
+  return out;
+}
+
+function path(vals, x, y) {
+  let d = "", pen = false;
+  vals.forEach((v, i) => {
+    if (v == null) { pen = false; return; }
+    d += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1);
+    pen = true;
+  });
+  return d;
+}
+
+function spark(vals, rc) {
+  const pts = vals.filter((v) => v != null);
+  if (pts.length < 2) return '<span class="none">\u2013</span>';
+  const min = Math.min(...pts), max = Math.max(...pts), span = max - min || 1;
+  const W = 92, H = 28, n = vals.length - 1 || 1;
+  const x = (i) => 2 + (i / n) * (W - 4);
+  const y = (v) => 3 + (1 - (v - min) / span) * (H - 6);
+  const color = rc == null ? "var(--muted)" : rc > 0 ? "var(--up)" : rc < 0 ? "var(--down)" : "var(--muted)";
+  return '<svg class="spark" viewBox="0 0 ' + W + " " + H + '" aria-hidden="true"><path d="' + path(vals, x, y) +
+    '" fill="none" stroke="' + color + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+}
+
+const CH = { W: 620, H: 120, pl: 8, pr: 8, pt: 8, pb: 8 };
+
+function chartScale(vals) {
+  const pts = vals.filter((v) => v != null);
+  const min = Math.min(...pts), max = Math.max(...pts), span = max - min || 1, n = vals.length - 1 || 1;
+  return {
+    min, max, n,
+    x: (i) => CH.pl + (i / n) * (CH.W - CH.pl - CH.pr),
+    y: (v) => CH.pt + (1 - (v - min) / span) * (CH.H - CH.pt - CH.pb)
+  };
+}
+
+function bigChart(it, k, color) {
+  const vals = it[k];
+  if (vals.filter((v) => v != null).length < 2) return '<p class="muted">Not enough history yet.</p>';
+  const s = chartScale(vals);
+  let lastI = vals.length - 1;
+  while (vals[lastI] == null) lastI--;
+  const snaps = DATA.snaps;
+  const base = CH.H - CH.pb;
+  return '<div class="stats"><span>Now <b>' + fmtNum(vals[lastI]) + "</b></span><span>High <b>" + fmtNum(s.max) +
+    "</b></span><span>Low <b>" + fmtNum(s.min) + "</b></span></div>" +
+    '<div class="plotbox" data-i="' + it._i + '" data-k="' + k + '">' +
+    '<svg class="big" viewBox="0 0 ' + CH.W + " " + CH.H + '" role="img" aria-label="History chart">' +
+    '<line x1="' + CH.pl + '" x2="' + (CH.W - CH.pr) + '" y1="' + base + '" y2="' + base + '" stroke="var(--line)"/>' +
+    '<path d="' + path(vals, s.x, s.y) + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<circle cx="' + s.x(lastI).toFixed(1) + '" cy="' + s.y(vals[lastI]).toFixed(1) + '" r="3.5" fill="' + color + '"/>' +
+    '<line class="guide" y1="' + CH.pt + '" y2="' + base + '" stroke="var(--muted)" stroke-width="1" style="display:none"/>' +
+    '<circle class="hdot" r="5" fill="' + color + '" stroke="var(--panel)" stroke-width="2" style="display:none"/>' +
+    '</svg><div class="tip"></div></div>' +
+    '<div class="axis"><span>' + esc(fmtTime(snaps[0])) + "</span><span>" + esc(fmtTime(snaps[snaps.length - 1])) + "</span></div>";
+}
+
+function hideTip(box) {
+  box.querySelector(".tip").style.display = "none";
+  box.querySelector(".guide").style.display = "none";
+  box.querySelector(".hdot").style.display = "none";
+}
+
+function showTip(box, clientX) {
+  const it = DATA.items[Number(box.dataset.i)];
+  const vals = it[box.dataset.k];
+  const svg = box.querySelector("svg");
+  const rect = svg.getBoundingClientRect();
+  if (!rect.width) return;
+  const s = chartScale(vals);
+  const vx = ((clientX - rect.left) / rect.width) * CH.W;
+  const guess = Math.min(s.n, Math.max(0, Math.round(((vx - CH.pl) / (CH.W - CH.pl - CH.pr)) * s.n)));
+  let j = null;
+  for (let d = 0; d <= s.n && j === null; d++) {
+    for (const c of [guess - d, guess + d]) {
+      if (c >= 0 && c <= s.n && vals[c] != null) { j = c; break; }
+    }
+  }
+  if (j === null) return;
+  const cx = s.x(j), cy = s.y(vals[j]);
+  const guide = box.querySelector(".guide"), dot = box.querySelector(".hdot"), tip = box.querySelector(".tip");
+  guide.setAttribute("x1", cx); guide.setAttribute("x2", cx); guide.style.display = "";
+  dot.setAttribute("cx", cx); dot.setAttribute("cy", cy); dot.style.display = "";
+  tip.innerHTML = "<b>" + Math.round(vals[j]).toLocaleString() + "</b><span>" + esc(fmtTime(DATA.snaps[j])) + "</span>";
+  tip.style.display = "block";
+  const px = (cx / CH.W) * rect.width;
+  tip.style.left = px + "px";
+  tip.style.transform = px > rect.width / 2 ? "translateX(calc(-100% - 12px))" : "translateX(12px)";
+}
+
+function rowHtml(r) {
+  const it = r.it;
+  const open = state.open === it._i;
+  const rcCls = r.rc == null || r.rc === 0 ? "" : r.rc > 0 ? "up" : "down";
+  const swing = it.vol == null ? "\u2013" : '<span class="' + (it.vol >= 0.1 ? "risky" : "") + '">' + (it.vol * 100).toFixed(1) + "%</span>";
+  const s = SIGNALS[r.sig];
+  const badge = s ? '<span class="badge" style="--c: ' + s.c + '">' + s.label + "</span>" : '<span class="none">\u2013</span>';
+  let html = '<tr class="item' + (open ? " is-open" : "") + '">' +
+    '<td class="name-cell"><button type="button" class="name" data-i="' + it._i + '" aria-expanded="' + open + '">' +
+    '<span class="nm">' + esc(it.n) + '</span><span class="cat">' + esc(it.c) + "</span></button></td>" +
+    '<td class="num">' + fmtNum(it.rap) + "</td>" +
+    '<td class="num ' + rcCls + '">' + fmtPct(r.rc) + "</td>" +
+    '<td class="num">' + fmtNum(it.ex) + "</td>" +
+    '<td class="num">' + fmtPct(r.ec) + "</td>" +
+    '<td class="num">' + swing + "</td>" +
+    "<td>" + spark(it.r, r.rc) + "</td>" +
+    "<td>" + badge + "</td></tr>";
+  if (open) {
+    html += '<tr class="detail"><td colspan="8"><div class="charts">' +
+      "<div><h3>RAP over time</h3>" + bigChart(it, "r", "var(--ink)") + "</div>" +
+      "<div><h3>Exists over time</h3>" + bigChart(it, "e", "var(--violet)") + "</div></div></td></tr>";
+  }
+  return html;
+}
+
+function render() {
+  if (!DATA) return;
+  const rows = buildRows();
+  const list = rows.slice(0, state.shown);
+  $("#body").innerHTML = list.length
+    ? list.map(rowHtml).join("")
+    : '<tr><td colspan="8"><div class="empty"><strong>Nothing matches</strong>Try a lower minimum RAP, a different signal, or clear the search.</div></td></tr>';
+  $("#count").textContent = rows.length + (rows.length === 1 ? " item" : " items");
+  const withChange = rows.filter((r) => r.rc != null).length;
+  $("#note").textContent = rows.length && !withChange
+    ? "Not enough saved history for this window yet. Try a shorter one."
+    : "";
+  $("#more").hidden = rows.length <= state.shown;
+  document.querySelectorAll("th[data-col]").forEach((th) => {
+    if (th.dataset.col === state.sort) th.setAttribute("aria-sort", state.dir > 0 ? "ascending" : "descending");
+    else th.removeAttribute("aria-sort");
+  });
+  $("#sort").value = ["score", "rc", "ec", "rap", "vol", "name"].includes(state.sort) ? state.sort : "";
+}
+
+function syncControls() {
+  document.querySelectorAll("#win button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.win === state.win)));
+  document.querySelectorAll("#sigs .chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sig === state.sig)));
+  $("#cat").value = state.cat;
+  $("#minrap").value = state.minRap;
+  $("#thr").value = state.thr;
+  $("#q").value = state.q;
+}
+
+function setSort(key) {
+  if (state.sort === key) state.dir = -state.dir;
+  else { state.sort = key; state.dir = key === "name" ? 1 : -1; }
+}
+
+function init(data) {
+  DATA = data;
+  data.items.forEach((it, i) => { it._i = i; });
+  const cats = [...new Set(data.items.map((i) => i.c))].sort();
+  $("#cat").innerHTML = '<option value="all">All</option>' + cats.map((c) => '<option value="' + esc(c) + '">' + esc(c) + "</option>").join("");
+  if (state.cat !== "all" && !cats.includes(state.cat)) state.cat = "all";
+
+  const hoursOld = (Date.now() / 1000 - data.generated) / 3600;
+  $("#status").innerHTML = "<span>Updated " + ago(data.generated) + "</span><span>" + data.snaps.length + " snapshots saved</span>" +
+    (hoursOld > 12 ? '<span class="stale">This data is over 12 hours old. The scheduled run may have stopped.</span>' : "");
+
+  syncControls();
+  render();
+}
+
+$("#win").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-win]");
+  if (!b) return;
+  state.win = b.dataset.win; state.open = null; syncControls(); savePrefs(); render();
+});
+$("#sigs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-sig]");
+  if (!b) return;
+  state.sig = b.dataset.sig; state.shown = 100; syncControls(); render();
+});
+$("#q").addEventListener("input", (e) => { state.q = e.target.value; state.shown = 100; render(); });
+$("#cat").addEventListener("change", (e) => { state.cat = e.target.value; state.shown = 100; savePrefs(); render(); });
+$("#minrap").addEventListener("input", (e) => { state.minRap = Math.max(0, Number(e.target.value) || 0); state.shown = 100; savePrefs(); render(); });
+$("#thr").addEventListener("input", (e) => { state.thr = Math.max(1, Number(e.target.value) || 5); savePrefs(); render(); });
+$("#sort").addEventListener("change", (e) => {
+  state.sort = e.target.value; state.dir = state.sort === "name" ? 1 : -1; savePrefs(); render();
+});
+document.querySelector("thead").addEventListener("click", (e) => {
+  const th = e.target.closest("th[data-col]");
+  if (!th) return;
+  setSort(th.dataset.col); savePrefs(); render();
+});
+$("#body").addEventListener("click", (e) => {
+  const b = e.target.closest("button.name");
+  if (!b) return;
+  const i = Number(b.dataset.i);
+  state.open = state.open === i ? null : i;
+  render();
+});
+$("#body").addEventListener("pointermove", (e) => {
+  const box = e.target.closest && e.target.closest(".plotbox");
+  if (box) showTip(box, e.clientX);
+});
+$("#body").addEventListener("pointerdown", (e) => {
+  const box = e.target.closest && e.target.closest(".plotbox");
+  if (box) showTip(box, e.clientX);
+});
+$("#body").addEventListener("pointerout", (e) => {
+  const box = e.target.closest && e.target.closest(".plotbox");
+  if (box && !box.contains(e.relatedTarget) && e.pointerType !== "touch") hideTip(box);
+});
+$("#more").addEventListener("click", () => { state.shown += 100; render(); });
+
+fetch("data.json", { cache: "no-store" })
+  .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+  .then(init)
+  .catch(() => {
+    $("#status").textContent = "";
+    $("#body").innerHTML = '<tr><td colspan="8"><div class="empty"><strong>No data yet</strong>' +
+      "Run the snapshot workflow in your repo's Actions tab. This page fills in once it has saved a few snapshots.</div></td></tr>";
+  });
+</script>
+</body>
+</html>
