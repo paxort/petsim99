@@ -123,6 +123,17 @@
   svg.big { width: 100%; height: auto; display: block; }
   svg.big text { fill: var(--muted); font: 11px "Instrument Sans", system-ui, sans-serif; }
   .muted { color: var(--muted); }
+  .stats { display: flex; flex-wrap: wrap; gap: 2px 16px; color: var(--muted); font-size: 13px; margin: 0 0 6px; }
+  .stats b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .plotbox { position: relative; touch-action: pan-y; cursor: crosshair; }
+  .tip {
+    position: absolute; top: 2px; left: 0; display: none; pointer-events: none; z-index: 2;
+    background: var(--ink); color: var(--bg); padding: 5px 9px; border-radius: 6px; white-space: nowrap;
+    font-size: 13px; line-height: 1.3;
+  }
+  .tip b { display: block; font-variant-numeric: tabular-nums; }
+  .tip span { font-size: 12px; opacity: .8; }
+  .axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 2px; }
 
   .more { display: block; margin: 14px auto 0; padding: 9px 18px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; }
 
@@ -334,24 +345,70 @@ function spark(vals, rc) {
     '" fill="none" stroke="' + color + '" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 }
 
-function bigChart(vals, color) {
+const CH = { W: 620, H: 120, pl: 8, pr: 8, pt: 8, pb: 8 };
+
+function chartScale(vals) {
   const pts = vals.filter((v) => v != null);
-  if (pts.length < 2) return '<p class="muted">Not enough history yet.</p>';
-  const snaps = DATA.snaps;
-  const min = Math.min(...pts), max = Math.max(...pts), span = max - min || 1;
-  const W = 620, H = 130, pl = 8, pr = 8, pt = 16, pb = 20, n = vals.length - 1 || 1;
-  const x = (i) => pl + (i / n) * (W - pl - pr);
-  const y = (v) => pt + (1 - (v - min) / span) * (H - pt - pb);
+  const min = Math.min(...pts), max = Math.max(...pts), span = max - min || 1, n = vals.length - 1 || 1;
+  return {
+    min, max, n,
+    x: (i) => CH.pl + (i / n) * (CH.W - CH.pl - CH.pr),
+    y: (v) => CH.pt + (1 - (v - min) / span) * (CH.H - CH.pt - CH.pb)
+  };
+}
+
+function bigChart(it, k, color) {
+  const vals = it[k];
+  if (vals.filter((v) => v != null).length < 2) return '<p class="muted">Not enough history yet.</p>';
+  const s = chartScale(vals);
   let lastI = vals.length - 1;
   while (vals[lastI] == null) lastI--;
-  return '<svg class="big" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="History chart">' +
-    '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(min) + '" y2="' + y(min) + '" stroke="var(--line)"/>' +
-    '<path d="' + path(vals, x, y) + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
-    '<circle cx="' + x(lastI).toFixed(1) + '" cy="' + y(vals[lastI]).toFixed(1) + '" r="3.5" fill="' + color + '"/>' +
-    '<text x="' + pl + '" y="11">' + fmtNum(max) + '</text>' +
-    '<text x="' + pl + '" y="' + (H - 5) + '">' + esc(fmtTime(snaps[0])) + '</text>' +
-    '<text x="' + (W - pr) + '" y="' + (H - 5) + '" text-anchor="end">' + esc(fmtTime(snaps[snaps.length - 1])) + '</text>' +
-    '<text x="' + (W - pr) + '" y="11" text-anchor="end">low ' + fmtNum(min) + '</text></svg>';
+  const snaps = DATA.snaps;
+  const base = CH.H - CH.pb;
+  return '<div class="stats"><span>Now <b>' + fmtNum(vals[lastI]) + "</b></span><span>High <b>" + fmtNum(s.max) +
+    "</b></span><span>Low <b>" + fmtNum(s.min) + "</b></span></div>" +
+    '<div class="plotbox" data-i="' + it._i + '" data-k="' + k + '">' +
+    '<svg class="big" viewBox="0 0 ' + CH.W + " " + CH.H + '" role="img" aria-label="History chart">' +
+    '<line x1="' + CH.pl + '" x2="' + (CH.W - CH.pr) + '" y1="' + base + '" y2="' + base + '" stroke="var(--line)"/>' +
+    '<path d="' + path(vals, s.x, s.y) + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>' +
+    '<circle cx="' + s.x(lastI).toFixed(1) + '" cy="' + s.y(vals[lastI]).toFixed(1) + '" r="3.5" fill="' + color + '"/>' +
+    '<line class="guide" y1="' + CH.pt + '" y2="' + base + '" stroke="var(--muted)" stroke-width="1" style="display:none"/>' +
+    '<circle class="hdot" r="5" fill="' + color + '" stroke="var(--panel)" stroke-width="2" style="display:none"/>' +
+    '</svg><div class="tip"></div></div>' +
+    '<div class="axis"><span>' + esc(fmtTime(snaps[0])) + "</span><span>" + esc(fmtTime(snaps[snaps.length - 1])) + "</span></div>";
+}
+
+function hideTip(box) {
+  box.querySelector(".tip").style.display = "none";
+  box.querySelector(".guide").style.display = "none";
+  box.querySelector(".hdot").style.display = "none";
+}
+
+function showTip(box, clientX) {
+  const it = DATA.items[Number(box.dataset.i)];
+  const vals = it[box.dataset.k];
+  const svg = box.querySelector("svg");
+  const rect = svg.getBoundingClientRect();
+  if (!rect.width) return;
+  const s = chartScale(vals);
+  const vx = ((clientX - rect.left) / rect.width) * CH.W;
+  const guess = Math.min(s.n, Math.max(0, Math.round(((vx - CH.pl) / (CH.W - CH.pl - CH.pr)) * s.n)));
+  let j = null;
+  for (let d = 0; d <= s.n && j === null; d++) {
+    for (const c of [guess - d, guess + d]) {
+      if (c >= 0 && c <= s.n && vals[c] != null) { j = c; break; }
+    }
+  }
+  if (j === null) return;
+  const cx = s.x(j), cy = s.y(vals[j]);
+  const guide = box.querySelector(".guide"), dot = box.querySelector(".hdot"), tip = box.querySelector(".tip");
+  guide.setAttribute("x1", cx); guide.setAttribute("x2", cx); guide.style.display = "";
+  dot.setAttribute("cx", cx); dot.setAttribute("cy", cy); dot.style.display = "";
+  tip.innerHTML = "<b>" + Math.round(vals[j]).toLocaleString() + "</b><span>" + esc(fmtTime(DATA.snaps[j])) + "</span>";
+  tip.style.display = "block";
+  const px = (cx / CH.W) * rect.width;
+  tip.style.left = px + "px";
+  tip.style.transform = px > rect.width / 2 ? "translateX(calc(-100% - 12px))" : "translateX(12px)";
 }
 
 function rowHtml(r) {
@@ -373,8 +430,8 @@ function rowHtml(r) {
     "<td>" + badge + "</td></tr>";
   if (open) {
     html += '<tr class="detail"><td colspan="8"><div class="charts">' +
-      "<div><h3>RAP over time</h3>" + bigChart(it.r, "var(--ink)") + "</div>" +
-      "<div><h3>Exists over time</h3>" + bigChart(it.e, "var(--violet)") + "</div></div></td></tr>";
+      "<div><h3>RAP over time</h3>" + bigChart(it, "r", "var(--ink)") + "</div>" +
+      "<div><h3>Exists over time</h3>" + bigChart(it, "e", "var(--violet)") + "</div></div></td></tr>";
   }
   return html;
 }
@@ -456,6 +513,18 @@ $("#body").addEventListener("click", (e) => {
   const i = Number(b.dataset.i);
   state.open = state.open === i ? null : i;
   render();
+});
+$("#body").addEventListener("pointermove", (e) => {
+  const box = e.target.closest && e.target.closest(".plotbox");
+  if (box) showTip(box, e.clientX);
+});
+$("#body").addEventListener("pointerdown", (e) => {
+  const box = e.target.closest && e.target.closest(".plotbox");
+  if (box) showTip(box, e.clientX);
+});
+$("#body").addEventListener("pointerout", (e) => {
+  const box = e.target.closest && e.target.closest(".plotbox");
+  if (box && !box.contains(e.relatedTarget) && e.pointerType !== "touch") hideTip(box);
 });
 $("#more").addEventListener("click", () => { state.shown += 100; render(); });
 
